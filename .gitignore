@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# Secrets
+.env
+*.env
+
+# Data and training outputs (download the dataset from Roboflow instead)
+DM-sys-dataset-*/
+datasets/
+runs/
+*.mp4
+*.avi
+*.mov
+
+# Keep only the trained weights in weights/
+*.pt
+!weights/best.pt
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

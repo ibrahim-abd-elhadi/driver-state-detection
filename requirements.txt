@@ -1,0 +1,4 @@
+ultralytics>=8.3
+streamlit>=1.30
+opencv-python-headless>=4.8
+pillow>=10.0

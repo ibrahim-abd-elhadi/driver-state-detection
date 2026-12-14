@@ -1,0 +1,13 @@
+train: ../train/images
+val: ../valid/images
+test: ../test/images
+
+nc: 4
+names: ['Distracted', 'Drowsy', 'SafeDriving', 'Smartphone']
+
+roboflow:
+  workspace: dmd-test
+  project: dm-sys-dataset
+  version: 19
+  license: CC BY 4.0
+  url: https://universe.roboflow.com/dmd-test/dm-sys-dataset/dataset/19
