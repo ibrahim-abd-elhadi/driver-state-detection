@@ -65,6 +65,35 @@ Final training label counts:
 3. Fine-tune YOLO11n at 320×320, batch 32, for 10 epochs (`configs/train_args_exp1.yaml` has every setting).
 4. Continue training the best checkpoint for 50 epochs at batch 16.
 5. Serve the model with Streamlit for photos and videos, or from the command line.
+6. For video, smooth the per-frame predictions over time and raise an alert only when a risky state lasts (see below).
+7. Export to ONNX for faster CPU inference without PyTorch.
+
+### Video alerts: from frames to a driver state
+
+A single frame can be wrong (motion blur, a hand passing the face), so alerting on every frame would be noisy. `driver_monitor.py` turns per-frame detections into a stable state:
+
+1. Each frame becomes one label: the most confident detection, or `NoDriver` when nothing passes the confidence threshold.
+2. The current state is the majority vote over the last 15 frames (0.5 s at 30 fps). On a tie it keeps the previous state, so the output doesn't flicker.
+3. An alert fires once when `Drowsy`, `Smartphone` or `Distracted` has held for 2 seconds in a row (adjustable). A short glance at the phone does not trigger it.
+
+The logic has unit tests in `tests/test_driver_monitor.py` (a single bad frame, short bursts, repeat alerts, invalid settings):
+
+```bash
+python -m pytest tests
+```
+
+### ONNX export and CPU speed
+
+`export_onnx.py` exports the model to ONNX (opset 17, simplified), and `benchmark.py` times both versions on the same image through the same pre- and post-processing, after 20 warm-up runs, and checks that both predict the same class.
+
+Measured with `python benchmark.py --image <test image> --runs 300` on a 4-vCPU Intel Xeon @ 2.30 GHz cloud machine (no GPU):
+
+| Engine | Median latency | p95 latency | Throughput | Top class |
+|---|---|---|---|---|
+| PyTorch | 23.7 ms | 29.6 ms | 42 FPS | Drowsy |
+| ONNX Runtime | 16.7 ms | 38.3 ms | 60 FPS | Drowsy |
+
+ONNX Runtime was about 1.4× faster at the median, so the model runs in real time on a plain CPU. Timings are for one image and will differ on other hardware.
 
 ## Run it
 
@@ -86,6 +115,17 @@ streamlit run app.py
 python predict.py --source path/to/image.jpg
 python predict.py --source path/to/video.mp4 --save
 python predict.py --source 0 --show
+python predict.py --source path/to/video.mp4 --alerts   # prints e.g. "ALERT at 2.0 s: Drowsy for 2.0 s"
+```
+
+In the web app, a video upload shows the smoothed state under each frame and lists the alerts at the end.
+
+**ONNX:**
+
+```bash
+python export_onnx.py                                   # writes weights/best.onnx
+python predict.py --source path/to/image.jpg --weights weights/best.onnx
+python benchmark.py --image path/to/image.jpg
 ```
 
 **Retrain:** open the notebook in Google Colab with a GPU, set your own Roboflow key as the `ROBOFLOW_API_KEY` environment variable, and run the cells in order.
@@ -94,9 +134,14 @@ python predict.py --source 0 --show
 
 ```
 driver-state-detection/
-├── app.py                 # Streamlit demo for photos and videos
-├── predict.py             # Command-line inference
+├── app.py                 # Streamlit demo for photos and videos (with video alerts)
+├── predict.py             # Command-line inference, --alerts for video
+├── driver_monitor.py      # Temporal smoothing and alert logic
+├── export_onnx.py         # Export to ONNX
+├── benchmark.py           # PyTorch vs ONNX Runtime CPU latency
+├── tests/                 # Unit tests for the alert logic
 ├── weights/best.pt        # Trained YOLO11n weights (5.4 MB)
+├── weights/best.onnx      # ONNX export of the same weights
 ├── notebooks/             # Data download, balancing, training and evaluation
 ├── configs/               # Dataset config and full training arguments
 ├── results/               # Metrics CSV, curves and confusion matrices
@@ -107,7 +152,8 @@ driver-state-detection/
 
 - `Distracted` is the weakest class (recall 0.57 to 0.59), and the validation split has only 32 Distracted examples, so its scores are less stable than the others.
 - The notebook also contains a step that oversamples Distracted in the validation folder. The evaluation logs still report 917 images with 32 Distracted, so the numbers above come from the original split. For future runs, the validation and test sets should stay untouched.
-- Next steps: evaluate on the held-out test split, add temporal smoothing across video frames so one frame can't trigger an alert, and export to ONNX or TensorRT for an embedded device.
+- The alert thresholds (15-frame window, 2 seconds) are sensible defaults, not tuned on real driving footage.
+- Next steps: evaluate on the held-out test split, tune the alert thresholds on real in-car video, and try TensorRT or INT8 quantization for an embedded device.
 
 ## Team
 

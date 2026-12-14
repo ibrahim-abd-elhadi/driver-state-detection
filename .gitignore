@@ -20,6 +20,7 @@ runs/
 # Keep only the trained weights in weights/
 *.pt
 !weights/best.pt
+.pytest_cache/
 
 # OS / editor
 .DS_Store

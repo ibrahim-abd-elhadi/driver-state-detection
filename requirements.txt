@@ -2,3 +2,6 @@ ultralytics>=8.3
 streamlit>=1.30
 opencv-python-headless>=4.8
 pillow>=10.0
+onnx>=1.15
+onnxruntime>=1.17
+pytest>=8.0
